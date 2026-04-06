@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>High Breed — Your Results</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      :root {
+        --bg: #0a0c0f;
+        --surface: #111418;
+        --card: #171c22;
+        --border: #252d38;
+        --accent: #00e5a0;
+        --accent2: #ff4d6d;
+        --text: #e8edf2;
+        --muted: #5a6475;
+        --label: #8a96a8;
+        --font-disp: "Bebas Neue", sans-serif;
+        --font-body: "DM Sans", sans-serif;
+        --font-mono: "JetBrains Mono", monospace;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-body);
+        min-height: 100vh;
+      }
+
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background-image:
+          linear-gradient(rgba(0, 229, 160, 0.03) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(0, 229, 160, 0.03) 1px, transparent 1px);
+        background-size: 40px 40px;
+        pointer-events: none;
+        z-index: 0;
+      }
+
+      .page {
+        position: relative;
+        z-index: 1;
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 3rem 1.5rem 5rem;
+      }
+
+      /* ── Header ── */
+      .top-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 2rem;
+      }
+
+      .logo {
+        font-family: var(--font-disp);
+        font-size: 2.2rem;
+        letter-spacing: 0.04em;
+        color: var(--text);
+      }
+
+      .logo span {
+        color: var(--accent);
+      }
+
+      .back-btn {
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--accent);
+        text-decoration: none;
+        border: 1px solid var(--accent);
+        border-radius: 4px;
+        padding: 6px 14px;
+        transition: all 0.2s;
+      }
+
+      .back-btn:hover {
+        background: rgba(0, 229, 160, 0.1);
+      }
+
+      .divider {
+        width: 100%;
+        height: 1px;
+        background: linear-gradient(
+          90deg,
+          var(--accent) 0%,
+          rgba(0, 229, 160, 0.15) 60%,
+          transparent 100%
+        );
+        margin-bottom: 2.5rem;
+      }
+
+      .section-label {
+        font-family: var(--font-mono);
+        font-size: 0.68rem;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--accent);
+        margin-bottom: 1.2rem;
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+      }
+
+      .section-label::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: var(--border);
+      }
+
+      /* ── Result cards grid ── */
+      .results-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 1rem;
+        margin-bottom: 2.5rem;
+      }
+
+      @media (max-width: 640px) {
+        .results-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .result-card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 1.5rem 1.2rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        position: relative;
+        overflow: hidden;
+        animation: slideUp 0.4s ease both;
+      }
+
+      .result-card:nth-child(2) {
+        animation-delay: 0.1s;
+      }
+      .result-card:nth-child(3) {
+        animation-delay: 0.2s;
+      }
+
+      @keyframes slideUp {
+        from {
+          opacity: 0;
+          transform: translateY(20px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .result-card::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: var(--card-accent, var(--accent));
+      }
+
+      .card-model-num {
+        font-family: var(--font-mono);
+        font-size: 0.62rem;
+        color: var(--muted);
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+      }
+
+      .card-title {
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--label);
+      }
+
+      .card-value {
+        font-family: var(--font-disp);
+        font-size: 3.2rem;
+        line-height: 1;
+        letter-spacing: 0.03em;
+        color: var(--card-accent, var(--accent));
+        margin: 0.5rem 0;
+      }
+
+      .card-subtitle {
+        font-size: 0.78rem;
+        color: var(--muted);
+        line-height: 1.4;
+      }
+
+      /* Injury gauge */
+      .gauge-wrap {
+        margin-top: 0.5rem;
+      }
+
+      .gauge-bar {
+        width: 100%;
+        height: 6px;
+        background: var(--border);
+        border-radius: 3px;
+        overflow: hidden;
+      }
+
+      .gauge-fill {
+        height: 100%;
+        border-radius: 3px;
+        background: var(--card-accent, var(--accent));
+        transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      .gauge-labels {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 0.3rem;
+        font-family: var(--font-mono);
+        font-size: 0.58rem;
+        color: var(--muted);
+      }
+
+      /* ── Workout icon ── */
+      .workout-icon {
+        font-size: 2rem;
+        margin: 0.3rem 0;
+      }
+
+      /* ── Input echo table ── */
+      .echo-table {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 1.2rem;
+        margin-bottom: 2rem;
+      }
+
+      .echo-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+        gap: 0.6rem 1.5rem;
+      }
+
+      .echo-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        font-size: 0.78rem;
+      }
+
+      .echo-key {
+        color: var(--label);
+        font-weight: 500;
+      }
+
+      .echo-val {
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        color: var(--accent);
+      }
+
+      /* ── Summary banner ── */
+      .summary-banner {
+        border-radius: 8px;
+        padding: 1.2rem 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        margin-bottom: 2rem;
+        font-size: 0.9rem;
+        line-height: 1.5;
+      }
+
+      .summary-banner.green {
+        background: rgba(16, 185, 129, 0.08);
+        border: 1px solid rgba(16, 185, 129, 0.25);
+      }
+      .summary-banner.yellow {
+        background: rgba(245, 158, 11, 0.08);
+        border: 1px solid rgba(245, 158, 11, 0.25);
+      }
+      .summary-banner.red {
+        background: rgba(239, 68, 68, 0.08);
+        border: 1px solid rgba(239, 68, 68, 0.25);
+      }
+
+      .banner-icon {
+        font-size: 1.6rem;
+        flex-shrink: 0;
+      }
+
+      .banner-text strong {
+        color: var(--text);
+        display: block;
+        font-weight: 600;
+      }
+      .banner-text span {
+        color: var(--muted);
+        font-size: 0.82rem;
+      }
+
+      /* ── Retry ── */
+      .actions {
+        display: flex;
+        gap: 1rem;
+        justify-content: center;
+        margin-top: 1.5rem;
+      }
+
+      .btn-primary {
+        background: var(--accent);
+        color: #000;
+        border: none;
+        border-radius: 6px;
+        font-family: var(--font-disp);
+        font-size: 1.1rem;
+        letter-spacing: 0.1em;
+        padding: 0.7rem 2.2rem;
+        cursor: pointer;
+        text-decoration: none;
+        transition: all 0.2s;
+      }
+
+      .btn-primary:hover {
+        background: #00ffc3;
+        transform: translateY(-1px);
+      }
+
+      .foot-note {
+        text-align: center;
+        font-size: 0.72rem;
+        color: var(--muted);
+        margin-top: 2.5rem;
+        line-height: 1.6;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <!-- Top bar -->
+      <div class="top-bar">
+        <div class="logo">Run<span>Wise</span></div>
+        <a href="/" class="back-btn">← New Analysis</a>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Summary banner -->
+      {% if r.injury_level == 'LOW' %}
+      <div class="summary-banner green">
+        <div class="banner-icon">🟢</div>
+        <div class="banner-text">
+          <strong>Green Light — Safe to Train</strong>
+          <span
+            >Injury risk is low. Your suggested workout aligns with your current
+            recovery state.</span
+          >
+        </div>
+      </div>
+      {% elif r.injury_level == 'MEDIUM' %}
+      <div class="summary-banner yellow">
+        <div class="banner-icon">🟡</div>
+        <div class="banner-text">
+          <strong>Yellow Light — Train with Caution</strong>
+          <span
+            >Moderate injury risk detected. Consider reducing intensity or
+            adding extra warm-up.</span
+          >
+        </div>
+      </div>
+      {% else %}
+      <div class="summary-banner red">
+        <div class="banner-icon">🔴</div>
+        <div class="banner-text">
+          <strong>Red Light — Rest Recommended</strong>
+          <span
+            >High injury risk. The models suggest prioritising recovery
+            today.</span
+          >
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Result cards -->
+      <div class="section-label">Model predictions</div>
+      <div class="results-grid">
+        <!-- Model 1: Race Time -->
+        <div class="result-card" style="--card-accent: #00e5a0">
+          <div class="card-model-num">Model 01 · Random Forest</div>
+          <div class="card-title">Predicted 5K Time</div>
+          <div class="card-value">{{ r.race_time }}</div>
+          <div class="card-subtitle">
+            Based on recent pace, training load, and sleep quality.
+            <br /><span
+              style="
+                font-family: var(--font-mono);
+                font-size: 0.7rem;
+                color: var(--muted);
+              "
+            >
+              {{ r.race_time_minutes }} min (decimal)
+            </span>
+          </div>
+        </div>
+
+        <!-- Model 2: Workout -->
+        <div class="result-card" style="--card-accent: {{ r.workout_color }};">
+          <div class="card-model-num">Model 02 · Decision Tree</div>
+          <div class="card-title">Today's Workout</div>
+          <div class="workout-icon">{{ r.workout_icon }}</div>
+          <div class="card-value" style="font-size: 1.8rem; margin: 0.2rem 0">
+            {{ r.workout }}
+          </div>
+          <div class="card-subtitle">
+            {% if r.workout == 'Rest' %} Your readiness score suggests your body
+            needs recovery today. {% elif r.workout == 'Easy Run' %} Moderate
+            readiness — keep the effort conversational. {% else %} Strong
+            readiness — a quality session is appropriate today. {% endif %}
+          </div>
+        </div>
+
+        <!-- Model 3: Injury Risk -->
+        <div class="result-card" style="--card-accent: {{ r.injury_color }};">
+          <div class="card-model-num">Model 03 · Logistic Reg.</div>
+          <div class="card-title">Injury Risk (7-Day)</div>
+          <div class="card-value">{{ r.injury_pct }}%</div>
+          <div class="gauge-wrap">
+            <div class="gauge-bar">
+              <div
+                class="gauge-fill"
+                style="width: {{ r.injury_gauge_width }}%;
+                        background: {{ r.injury_color }};"
+              ></div>
+            </div>
+            <div class="gauge-labels">
+              <span>LOW</span>
+              <span>{{ r.injury_level }}</span>
+              <span>HIGH</span>
+            </div>
+          </div>
+          <div class="card-subtitle">
+            Probability of an injury event in the next 7 days based on training
+            load, fatigue, soreness, and sleep.
+          </div>
+        </div>
+      </div>
+
+      <!-- Input echo -->
+      <div class="section-label">Your session inputs</div>
+      <div class="echo-table">
+        <div class="echo-grid">
+          {% for name, label, lo, hi, step, default, desc in fields %}
+          <div class="echo-item">
+            <span class="echo-key">{{ label }}</span>
+            <span class="echo-val">{{ r.inputs[name] }}</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="actions">
+        <a href="/" class="btn-primary">← Run Another Analysis</a>
+      </div>
+
+      <div class="foot-note">
+        Dataset:
+        <a
+          href="https://osf.io/vx4bk/"
+          target="_blank"
+          style="color: var(--accent); text-decoration: none"
+          >PMData</a
+        >
+        by Simula Research Laboratory — CC BY-NC 4.0 &nbsp;|&nbsp; High Breed is
+        for educational use only.
+      </div>
+    </div>
+  </body>
+</html>
