@@ -1,7 +1,7 @@
 """
-RunWise — Flask Application
-============================
-Run from the runwise/ directory:
+High-breed — Flask Application
+================================
+Run from the High-breed/ directory:
     python app/app.py
 
 Then open http://127.0.0.1:5000 in your browser.
@@ -119,11 +119,17 @@ INJURY_COLORS = {
     'HIGH':   '#EF4444',
 }
 
+# ── THRESHOLDS ────────────────────────────────────────────────
+RACE_TIME_MIN           = 12.0   # minutes — minimum plausible 5K time
+RACE_TIME_MAX           = 60.0   # minutes — maximum plausible 5K time
+INJURY_MEDIUM_THRESHOLD = 0.30   # probability above which risk is MEDIUM
+INJURY_HIGH_THRESHOLD   = 0.60   # probability above which risk is HIGH
+
 
 def injury_level(prob):
-    if prob < 0.30:
+    if prob < INJURY_MEDIUM_THRESHOLD:
         return 'LOW'
-    elif prob < 0.60:
+    elif prob < INJURY_HIGH_THRESHOLD:
         return 'MEDIUM'
     else:
         return 'HIGH'
@@ -139,22 +145,28 @@ def index():
 def predict():
     values = parse_form(request.form)
 
-    # --- Model 1: Race Time ---
-    X1 = build_feature_vector(values, FEATURE_COLS['model1'])
-    raw_time = float(model1.predict(X1)[0])
-    raw_time = max(12.0, min(60.0, raw_time))   # sanity clamp
-    race_time_fmt = format_race_time(raw_time)
+    try:
+        # --- Model 1: Race Time ---
+        X1 = build_feature_vector(values, FEATURE_COLS['model1'])
+        raw_time = float(model1.predict(X1)[0])
+        raw_time = max(RACE_TIME_MIN, min(RACE_TIME_MAX, raw_time))
+        race_time_fmt = format_race_time(raw_time)
 
-    # --- Model 2: Workout Recommendation ---
-    X2 = build_feature_vector(values, FEATURE_COLS['model2'])
-    workout = str(model2.predict(X2)[0])
+        # --- Model 2: Workout Recommendation ---
+        X2 = build_feature_vector(values, FEATURE_COLS['model2'])
+        workout = str(model2.predict(X2)[0])
 
-    # --- Model 3: Injury Risk ---
-    X3 = build_feature_vector(values, FEATURE_COLS['model3'])
-    X3_sc = scaler3.transform(X3)
-    inj_prob = float(model3.predict_proba(X3_sc)[0][1])
-    inj_level = injury_level(inj_prob)
-    inj_pct   = round(inj_prob * 100, 1)
+        # --- Model 3: Injury Risk ---
+        X3 = build_feature_vector(values, FEATURE_COLS['model3'])
+        X3_sc = scaler3.transform(X3)
+        inj_prob = float(model3.predict_proba(X3_sc)[0][1])
+        inj_level = injury_level(inj_prob)
+        inj_pct   = round(inj_prob * 100, 1)
+    except Exception as e:
+        return (
+            f"<h2>Prediction error</h2><p>{e}</p><a href='/'>Try again</a>",
+            500
+        )
 
     result = {
         # Model 1
@@ -167,7 +179,7 @@ def predict():
         # Model 3
         'injury_pct':         inj_pct,
         'injury_level':       inj_level,
-        'injury_color':       INJURY_COLORS[inj_level],
+        'injury_color':       INJURY_COLORS.get(inj_level, '#6B7280'),
         'injury_gauge_width': min(100, inj_pct),
         # Echo inputs for display
         'inputs':             values,
@@ -179,17 +191,24 @@ def predict():
 @app.route('/api/predict', methods=['POST'])
 def api_predict():
     """JSON endpoint — useful for testing."""
-    values = parse_form(request.json or {})
+    if not request.is_json:
+        return jsonify({"error": "Content-Type must be application/json"}), 400
 
-    X1 = build_feature_vector(values, FEATURE_COLS['model1'])
-    raw_time = float(model1.predict(X1)[0])
+    try:
+        values = parse_form(request.json or {})
 
-    X2 = build_feature_vector(values, FEATURE_COLS['model2'])
-    workout = str(model2.predict(X2)[0])
+        X1 = build_feature_vector(values, FEATURE_COLS['model1'])
+        raw_time = float(model1.predict(X1)[0])
+        raw_time = max(RACE_TIME_MIN, min(RACE_TIME_MAX, raw_time))
 
-    X3 = build_feature_vector(values, FEATURE_COLS['model3'])
-    X3_sc = scaler3.transform(X3)
-    inj_prob = float(model3.predict_proba(X3_sc)[0][1])
+        X2 = build_feature_vector(values, FEATURE_COLS['model2'])
+        workout = str(model2.predict(X2)[0])
+
+        X3 = build_feature_vector(values, FEATURE_COLS['model3'])
+        X3_sc = scaler3.transform(X3)
+        inj_prob = float(model3.predict_proba(X3_sc)[0][1])
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
     return jsonify({
         'predicted_5k_time': format_race_time(raw_time),
@@ -201,5 +220,6 @@ def api_predict():
 
 # ── MAIN ──────────────────────────────────────────────────────
 if __name__ == '__main__':
-    print("\n🏃 RunWise is running → http://127.0.0.1:5000\n")
-    app.run(debug=True, host='127.0.0.1', port=5000)
+    print("\nHigh-breed is running → http://127.0.0.1:5000\n")
+    debug = os.environ.get('FLASK_DEBUG', 'false').lower() == 'true'
+    app.run(debug=debug, host='127.0.0.1', port=5000)

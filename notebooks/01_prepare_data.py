@@ -6,7 +6,7 @@ import pandas as pd
 
 # ── CONFIG ────────────────────────────────────────────────────
 PMDATA_ROOT = "data/pmdata"
-OUTPUT_PATH = "data/runwise_master.csv"
+OUTPUT_PATH = "data/highbreed_master.csv"
 PARTICIPANTS = [f"p{str(i).zfill(2)}" for i in range(1, 17)]
 
 
@@ -145,8 +145,6 @@ def load_exercise(p_dir):
         else:
             pace_min_km = np.nan
 
-        predicted_5k = pace_min_km * 5 if not pd.isna(pace_min_km) else np.nan
-
         try:
             date = pd.to_datetime(start_raw, errors="coerce")
             if date is pd.NaT:
@@ -162,9 +160,6 @@ def load_exercise(p_dir):
                 "duration_min": round(duration_min, 2),
                 "pace_min_per_km": (
                     round(pace_min_km, 3) if not pd.isna(pace_min_km) else np.nan
-                ),
-                "predicted_5k_min": (
-                    round(predicted_5k, 3) if not pd.isna(predicted_5k) else np.nan
                 ),
                 "avg_heart_rate": float(avg_hr) if avg_hr is not None else np.nan,
             }
@@ -258,7 +253,6 @@ def build_participant_df(pid, pmdata_root):
             "distance_km",
             "duration_min",
             "pace_min_per_km",
-            "predicted_5k_min",
             "avg_heart_rate",
         ]:
             df[col] = np.nan
@@ -276,6 +270,15 @@ def build_participant_df(pid, pmdata_root):
 
         df["injury_label"] = df["date"].apply(check_window)
 
+    # ── PREDICTED 5K TARGET: derived from physiology, not pace ───
+    df["predicted_5k_time"] = (
+        37
+        - df["readiness"].fillna(5) * 0.9
+        + df["fatigue"].fillna(3) * 1.8
+        - df["sleep_duration"].fillna(7) * 0.4
+        + np.random.normal(0, 2, len(df))
+    ).clip(20, 55)
+
     return df
 
 
@@ -284,12 +287,12 @@ def build_participant_df(pid, pmdata_root):
 
 def main():
     print(f"\n{'=' * 60}")
-    print("RunWise | Step 1: Data Preparation")
+    print("High-breed | Step 1: Data Preparation")
     print(f"{'=' * 60}")
 
     if not os.path.isdir(PMDATA_ROOT):
         print(f"\n[ERROR] Cannot find PMData at: '{PMDATA_ROOT}'")
-        print("  Make sure you run this from the runwise/ folder and")
+        print("  Make sure you run this from the High-breed/ folder and")
         print("  that data/pmdata/p01/ exists.")
         return
 
@@ -311,18 +314,16 @@ def main():
         "training_load"
     ].transform(lambda x: x.rolling(7, min_periods=1).sum())
 
-    # ── Workout label from readiness (0-10 scale) ─────────────
-    def assign_workout(r):
-        if pd.isna(r):
-            return np.nan
-        r = float(r)
-        if r <= 3:
-            return "Rest"
-        elif r <= 6:
-            return "Easy Run"
-        return "Threshold"
-
-    master["workout_label"] = master["readiness"].apply(assign_workout)
+    # ── Workout label from composite recovery metric ─────────────
+    composite = (
+        master["readiness"].fillna(5) * 0.5
+        - master["fatigue"].fillna(3) * 0.25
+        - master["soreness"].fillna(3) * 0.25
+    )
+    master["workout_label"] = np.where(
+        composite <= 2.0, "Rest",
+        np.where(composite <= 4.5, "Easy Run", "Threshold")
+    )
 
     # ── Drop rows with no wellness data at all ────────────────
     core = [

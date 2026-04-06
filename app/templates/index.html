@@ -320,6 +320,13 @@
         transform: translateY(0);
       }
 
+      button[type="submit"]:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+        transform: none;
+        box-shadow: none;
+      }
+
       /* ── Footer note ── */
       .foot-note {
         text-align: center;
@@ -372,7 +379,7 @@
       </div>
 
       <!-- Form -->
-      <form action="/predict" method="POST" id="runwise-form">
+      <form action="/predict" method="POST" id="highbreed-form">
         <div class="section-label">Performance inputs</div>
         <div class="fields-grid">
           {% for name, label, lo, hi, step, default, desc in fields[:3] %}
@@ -458,6 +465,12 @@
       document.querySelectorAll('input[type="range"]').forEach(function (el) {
         var name = el.id.replace("_range", "");
         syncField(name, el.value);
+      });
+      // Form submission spinner
+      document.getElementById('highbreed-form').addEventListener('submit', function () {
+        var btn = this.querySelector('button[type="submit"]');
+        btn.disabled = true;
+        btn.textContent = 'Analysing...';
       });
     </script>
   </body>

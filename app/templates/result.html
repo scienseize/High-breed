@@ -365,7 +365,7 @@
     <div class="page">
       <!-- Top bar -->
       <div class="top-bar">
-        <div class="logo">Run<span>Wise</span></div>
+        <div class="logo">High-<span>breed</span></div>
         <a href="/" class="back-btn">← New Analysis</a>
       </div>
 
@@ -416,7 +416,7 @@
           <div class="card-title">Predicted 5K Time</div>
           <div class="card-value">{{ r.race_time }}</div>
           <div class="card-subtitle">
-            Based on recent pace, training load, and sleep quality.
+            Based on training load, sleep, readiness, and fatigue.
             <br /><span
               style="
                 font-family: var(--font-mono);
@@ -438,7 +438,7 @@
             {{ r.workout }}
           </div>
           <div class="card-subtitle">
-            {% if r.workout == 'Rest' %} Your readiness score suggests your body
+            {% if r.workout == 'Rest' %} Your recovery metrics suggest your body
             needs recovery today. {% elif r.workout == 'Easy Run' %} Moderate
             readiness — keep the effort conversational. {% else %} Strong
             readiness — a quality session is appropriate today. {% endif %}

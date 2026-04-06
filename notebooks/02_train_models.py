@@ -1,7 +1,7 @@
 """
-RunWise — Step 2: Train All Three Models  (FIXED)
-===================================================
-Run AFTER 01_prepare_data.py has created data/runwise_master.csv
+High-breed — Step 2: Train All Three Models  (FIXED)
+=====================================================
+Run AFTER 01_prepare_data.py has created data/highbreed_master.csv
 
     python notebooks/02_train_models.py
 
@@ -31,13 +31,13 @@ from sklearn.metrics         import (mean_absolute_error, f1_score,
 
 # ── PATHS ─────────────────────────────────────────────────────
 BASE       = os.path.join(os.path.dirname(__file__), "..")
-DATA_PATH  = os.path.join(BASE, "data", "runwise_master.csv")
+DATA_PATH  = os.path.join(BASE, "data", "highbreed_master.csv")
 MODELS_DIR = os.path.join(BASE, "models")
 os.makedirs(MODELS_DIR, exist_ok=True)
 
 # ── LOAD DATA ─────────────────────────────────────────────────
 print("=" * 55)
-print("RunWise — Model Training")
+print("High-breed — Model Training")
 print("=" * 55)
 
 if not os.path.exists(DATA_PATH):
@@ -74,11 +74,14 @@ if NEEDS_SYNTHETIC:
     training_load = np.random.uniform(0, 400, N)
     training_load_7d = training_load * np.random.uniform(3, 7, N)
     distance_km   = np.random.uniform(0, 20, N)
-    avg_pace      = np.random.uniform(4.0, 8.5, N)
 
-    predicted_5k  = (avg_pace * 5 + np.random.normal(0, 0.8, N)).clip(14, 50)
-    workout_label = np.where(readiness <= 3, "Rest",
-                    np.where(readiness <= 6, "Easy Run", "Threshold"))
+    predicted_5k  = (
+        37 - readiness * 0.9 + fatigue * 1.8 - sleep_hours * 0.4
+        + np.random.normal(0, 2, N)
+    ).clip(20, 55)
+    composite = readiness * 0.5 - fatigue * 0.25 - soreness * 0.25
+    workout_label = np.where(composite <= 2.0, "Rest",
+                    np.where(composite <= 4.5, "Easy Run", "Threshold"))
     injury_score  = ((training_load_7d / 2800) * 0.5
                    + (fatigue / 5) * 0.3
                    + (1 - sleep_hours / 10) * 0.2)
@@ -95,8 +98,7 @@ if NEEDS_SYNTHETIC:
         "training_load":     training_load,
         "training_load_7d":  training_load_7d,
         "distance_km":       distance_km,
-        "pace_min_per_km":   avg_pace,
-        "predicted_5k_min":  predicted_5k,
+        "predicted_5k_time": predicted_5k,
         "avg_heart_rate":    np.random.uniform(130, 175, N),
         "workout_label":     workout_label,
         "injury_label":      injury_label,
@@ -111,7 +113,6 @@ if NEEDS_SYNTHETIC:
 # Map them to the names the Flask app expects.
 ALIASES = {
     "pace_min_per_km":   "avg_pace_min_km",
-    "predicted_5k_min":  "predicted_5k_time",
     "sleep_d":           "sleep_duration",
     "sleep_q":           "sleep_quality",
     "training_load_7d":  "training_load_7d",
@@ -140,8 +141,8 @@ def get_xy(df, desired_features, target):
 
 
 # ── FEATURE SETS ──────────────────────────────────────────────
-M1_FEATURES = ["distance_km", "avg_pace_min_km", "training_load",
-               "sleep_duration", "fatigue"]
+M1_FEATURES = ["distance_km", "training_load", "sleep_duration",
+               "fatigue", "readiness"]
 
 M2_FEATURES = ["readiness", "sleep_duration", "sleep_quality",
                "fatigue", "soreness", "stress", "training_load"]
@@ -174,8 +175,12 @@ if len(X1) < 20:
         df["sleep_duration"] = np.random.uniform(5, 9, len(df))
 
     if "predicted_5k_time" not in df.columns:
-        df["predicted_5k_time"] = (df["avg_pace_min_km"] * 5
-                                   + np.random.normal(0, 0.5, len(df))).clip(14, 50)
+        df["predicted_5k_time"] = (
+            37 - df["readiness"].fillna(5) * 0.9
+            + df["fatigue"].fillna(3) * 1.8
+            - df["sleep_duration"].fillna(7) * 0.4
+            + np.random.normal(0, 2, len(df))
+        ).clip(20, 55)
 
     X1, y1, feat1 = get_xy(df, M1_FEATURES, "predicted_5k_time")
 
@@ -183,15 +188,20 @@ if len(X1) < 20:
     if len(X1) < 20:
         print("  Still not enough rows — using fully synthetic Model 1 data.")
         np.random.seed(1)
-        n    = 600
-        pace = np.random.uniform(4.0, 8.5, n)
+        n = 600
+        synth_readiness = np.random.uniform(1, 10, n)
+        synth_fatigue   = np.random.uniform(1, 5, n)
+        synth_sleep     = np.random.uniform(4, 10, n)
         synth = pd.DataFrame({
             "distance_km":      np.random.uniform(3, 20, n),
-            "avg_pace_min_km":  pace,
             "training_load":    np.random.uniform(0, 400, n),
-            "sleep_duration":   np.random.uniform(4, 10, n),
-            "fatigue":          np.random.uniform(1, 5, n),
-            "predicted_5k_time":(pace * 5 + np.random.normal(0, 0.5, n)).clip(14, 50),
+            "sleep_duration":   synth_sleep,
+            "fatigue":          synth_fatigue,
+            "readiness":        synth_readiness,
+            "predicted_5k_time": (
+                37 - synth_readiness * 0.9 + synth_fatigue * 1.8
+                - synth_sleep * 0.4 + np.random.normal(0, 2, n)
+            ).clip(20, 55),
         })
         X1    = synth[M1_FEATURES]
         y1    = synth["predicted_5k_time"]
@@ -219,12 +229,21 @@ print("--- Model 2: Workout Recommendation ---")
 X2, y2, feat2 = get_xy(df, M2_FEATURES, "workout_label")
 
 if len(X2) < 20:
-    print(f"  Only {len(X2)} rows — generating workout_label from readiness.")
+    print(f"  Only {len(X2)} rows — generating workout_label from composite recovery.")
     if "readiness" not in df.columns:
         df["readiness"] = np.random.uniform(1, 10, len(df))
-    df["workout_label"] = df["readiness"].apply(
-        lambda r: "Rest" if float(r) <= 3 else ("Easy Run" if float(r) <= 6 else "Threshold")
-        if not pd.isna(r) else "Easy Run"
+    if "fatigue" not in df.columns:
+        df["fatigue"] = np.random.uniform(1, 5, len(df))
+    if "soreness" not in df.columns:
+        df["soreness"] = np.random.uniform(1, 5, len(df))
+    composite = (
+        df["readiness"].fillna(5) * 0.5
+        - df["fatigue"].fillna(3) * 0.25
+        - df["soreness"].fillna(3) * 0.25
+    )
+    df["workout_label"] = np.where(
+        composite <= 2.0, "Rest",
+        np.where(composite <= 4.5, "Easy Run", "Threshold")
     )
     X2, y2, feat2 = get_xy(df, M2_FEATURES, "workout_label")
 
