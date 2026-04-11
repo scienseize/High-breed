@@ -20,7 +20,7 @@ import pandas as pd
 
 warnings.filterwarnings("ignore")
 
-from sklearn.ensemble        import RandomForestRegressor
+from sklearn.ensemble        import RandomForestRegressor, GradientBoostingClassifier
 from sklearn.tree            import DecisionTreeClassifier
 from sklearn.linear_model    import LogisticRegression
 from sklearn.model_selection import train_test_split
@@ -80,8 +80,8 @@ if NEEDS_SYNTHETIC:
         + np.random.normal(0, 2, N)
     ).clip(20, 55)
     composite = readiness * 0.5 - fatigue * 0.25 - soreness * 0.25
-    workout_label = np.where(composite <= 2.0, "Rest",
-                    np.where(composite <= 4.5, "Easy Run", "Threshold"))
+    workout_label = np.where(composite < 1.0, "Rest",
+                    np.where(composite < 3.0, "Easy Run", "Threshold"))
     injury_score  = ((training_load_7d / 2800) * 0.5
                    + (fatigue / 5) * 0.3
                    + (1 - sleep_hours / 10) * 0.2)
@@ -141,14 +141,14 @@ def get_xy(df, desired_features, target):
 
 
 # ── FEATURE SETS ──────────────────────────────────────────────
-M1_FEATURES = ["distance_km", "training_load", "sleep_duration",
-               "fatigue", "readiness"]
+M1_FEATURES = ["distance_km", "had_run_today", "avg_pace_min_km", "training_load",
+               "sleep_duration", "fatigue", "readiness"]
 
 M2_FEATURES = ["readiness", "sleep_duration", "sleep_quality",
                "fatigue", "soreness", "stress", "training_load"]
 
-M3_FEATURES = ["training_load", "fatigue", "soreness",
-               "sleep_duration", "stress", "readiness"]
+M3_FEATURES = ["training_load", "training_load_7d", "had_run_today",
+               "fatigue", "soreness", "sleep_duration", "stress", "readiness"]
 
 
 # ══════════════════════════════════════════════════════════════
@@ -207,6 +207,39 @@ if len(X1) < 20:
         y1    = synth["predicted_5k_time"]
         feat1 = M1_FEATURES
 
+# ── AUGMENT with synthetic data across full pace range ────────
+# The PMData only covers recreational runners (5–12 min/km).
+# Without augmentation, Random Forest can't extrapolate to elite
+# paces (2.5–5 min/km) or fast-walking paces (8–15 min/km).
+np.random.seed(7)
+n_aug = 400
+aug_pace     = np.random.uniform(2.5, 15.0, n_aug)
+aug_readiness = np.random.uniform(1, 10, n_aug)
+aug_fatigue   = np.random.uniform(1, 5, n_aug)
+aug_sleep     = np.random.uniform(4, 10, n_aug)
+aug_5k = (
+    aug_pace * 5.0                            # pace × distance
+    + (aug_fatigue - 3) * 0.4                 # fatigue penalty
+    - (aug_readiness - 5) * 0.25              # readiness bonus
+    + np.random.normal(0, 0.5, n_aug)
+).clip(12, 75)
+aug_dist = np.random.uniform(1, 25, n_aug)
+aug_df = pd.DataFrame({
+    "distance_km":      aug_dist,
+    "had_run_today":    (aug_dist > 0).astype(int),
+    "avg_pace_min_km":  aug_pace,
+    "training_load":    np.random.uniform(0, 400, n_aug),
+    "sleep_duration":   aug_sleep,
+    "fatigue":          aug_fatigue,
+    "readiness":        aug_readiness,
+    "predicted_5k_time": aug_5k,
+})
+X1_aug = aug_df[feat1]
+y1_aug = aug_df["predicted_5k_time"]
+X1 = pd.concat([X1.reset_index(drop=True), X1_aug], ignore_index=True)
+y1 = pd.concat([y1.reset_index(drop=True), y1_aug], ignore_index=True)
+print(f"  Augmented to {len(X1)} samples (pace range: 2.5–15 min/km)")
+
 print(f"  Samples: {len(X1)}  |  Features: {feat1}")
 X1_tr, X1_te, y1_tr, y1_te = train_test_split(X1, y1, test_size=0.2, random_state=42)
 
@@ -242,8 +275,8 @@ if len(X2) < 20:
         - df["soreness"].fillna(3) * 0.25
     )
     df["workout_label"] = np.where(
-        composite <= 2.0, "Rest",
-        np.where(composite <= 4.5, "Easy Run", "Threshold")
+        composite < 1.0, "Rest",
+        np.where(composite < 3.0, "Easy Run", "Threshold")
     )
     X2, y2, feat2 = get_xy(df, M2_FEATURES, "workout_label")
 
@@ -273,16 +306,23 @@ print(f"  Saved model2_workout.pkl\n")
 # ══════════════════════════════════════════════════════════════
 print("--- Model 3: Injury Risk ---")
 
-X3, y3, feat3 = get_xy(df, M3_FEATURES, "injury_label")
+# Exclude rows whose 7-day lookahead window is incomplete (end of dataset)
+if "exclude_from_training" in df.columns:
+    df_m3 = df[df["exclude_from_training"] == 0].copy()
+    print(f"  Excluded {(df['exclude_from_training'] == 1).sum()} rows (incomplete lookahead)")
+else:
+    df_m3 = df.copy()
+
+X3, y3, feat3 = get_xy(df_m3, M3_FEATURES, "injury_label")
 
 if len(X3) < 20:
     print(f"  Only {len(X3)} rows — synthesising injury_label.")
-    tl = df.get("training_load", pd.Series(80,  index=df.index)).fillna(80)
-    fa = df.get("fatigue",       pd.Series(3,   index=df.index)).fillna(3)
-    sl = df.get("sleep_duration",pd.Series(7,   index=df.index)).fillna(7)
+    tl = df_m3.get("training_load", pd.Series(80,  index=df_m3.index)).fillna(80)
+    fa = df_m3.get("fatigue",       pd.Series(3,   index=df_m3.index)).fillna(3)
+    sl = df_m3.get("sleep_duration",pd.Series(7,   index=df_m3.index)).fillna(7)
     score = (tl / 400) * 0.5 + (fa / 5) * 0.3 + (1 - sl / 10) * 0.2
-    df["injury_label"] = (score + np.random.normal(0, 0.15, len(df)) > 0.55).astype(int)
-    X3, y3, feat3 = get_xy(df, M3_FEATURES, "injury_label")
+    df_m3["injury_label"] = (score > 0.55).astype(int)
+    X3, y3, feat3 = get_xy(df_m3, M3_FEATURES, "injury_label")
 
 # Inject minority class if only one class present
 if y3.nunique() < 2:
@@ -290,21 +330,29 @@ if y3.nunique() < 2:
     minority = 1 - int(y3.iloc[0])
     n_inject = max(40, len(X3) // 5)
     np.random.seed(99)
-    inj = pd.DataFrame({
-        "training_load":  np.random.uniform(250, 400, n_inject),
-        "fatigue":        np.random.uniform(4,   5,   n_inject),
-        "soreness":       np.random.uniform(4,   5,   n_inject),
-        "sleep_duration": np.random.uniform(4,   5.5, n_inject),
-        "stress":         np.random.uniform(4,   5,   n_inject),
-        "readiness":      np.random.uniform(1,   3,   n_inject),
-    })
-    inj = inj[[f for f in feat3 if f in inj.columns]]
-    X3  = pd.concat([X3.reset_index(drop=True), inj],                  ignore_index=True)
+    inj_vals = {
+        "training_load":    np.random.uniform(250, 400, n_inject),
+        "training_load_7d": np.random.uniform(1200, 2000, n_inject),
+        "had_run_today":    np.ones(n_inject),
+        "fatigue":          np.random.uniform(4, 5, n_inject),
+        "soreness":         np.random.uniform(4, 5, n_inject),
+        "sleep_duration":   np.random.uniform(4, 5.5, n_inject),
+        "stress":           np.random.uniform(4, 5, n_inject),
+        "readiness":        np.random.uniform(1, 3, n_inject),
+    }
+    inj = pd.DataFrame({f: inj_vals[f] for f in feat3 if f in inj_vals})
+    X3  = pd.concat([X3.reset_index(drop=True), inj], ignore_index=True)
     y3  = pd.concat([y3.reset_index(drop=True), pd.Series([minority]*n_inject)], ignore_index=True)
     y3  = y3.astype(int)
 
 print(f"  Samples: {len(X3)}  |  Features: {feat3}")
 print(f"  Classes: {y3.value_counts().to_dict()}")
+
+# GradientBoosting handles class imbalance better than logistic regression
+# and doesn't require scaling — keep scaler for API compatibility.
+# sample_weight balances the 89%/11% class split so the model doesn't
+# just predict "no injury" for everything.
+from sklearn.utils.class_weight import compute_sample_weight
 
 scaler3 = StandardScaler()
 strat3  = y3 if y3.nunique() > 1 else None
@@ -314,10 +362,11 @@ X3_tr, X3_te, y3_tr, y3_te = train_test_split(
 X3_tr_sc = scaler3.fit_transform(X3_tr)
 X3_te_sc = scaler3.transform(X3_te)
 
-model3 = LogisticRegression(
-    class_weight="balanced", max_iter=1000,
-    random_state=42, C=1.0)
-model3.fit(X3_tr_sc, y3_tr)
+sample_weights = compute_sample_weight(class_weight="balanced", y=y3_tr)
+model3 = GradientBoostingClassifier(
+    n_estimators=200, max_depth=4, learning_rate=0.05,
+    subsample=0.8, random_state=42)
+model3.fit(X3_tr_sc, y3_tr, sample_weight=sample_weights)
 
 try:
     auc = roc_auc_score(y3_te, model3.predict_proba(X3_te_sc)[:, 1])
@@ -325,6 +374,7 @@ try:
 except ValueError:
     print("  ROC-AUC: N/A (single class in test split)")
 
+print(classification_report(y3_te, model3.predict(X3_te_sc), zero_division=0))
 print(f"  Accuracy: {accuracy_score(y3_te, model3.predict(X3_te_sc)):.2f}")
 
 joblib.dump(model3,  os.path.join(MODELS_DIR, "model3_injury.pkl"))

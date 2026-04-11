@@ -209,3 +209,15 @@ __marimo__/
 # Additional
 .DS_Store
 CLAUDE.md
+
+# High-breed specific
+# Generated model artifacts (trained on local data)
+models/
+
+# Participant data (sensitive, generated from raw PMData)
+data/pmdata/
+data/highbreed_master.csv
+
+# Claude Code local settings and generated graphs
+.claude/
+graphify-out/

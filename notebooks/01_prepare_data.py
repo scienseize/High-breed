@@ -169,6 +169,8 @@ def load_exercise(p_dir):
         return pd.DataFrame()
 
     df = pd.DataFrame(records).dropna(subset=["date"])
+    # Remove implausible paces (>15 min/km is walking/data error, not running)
+    df = df[df["pace_min_per_km"].isna() | (df["pace_min_per_km"] <= 15.0)]
     # Keep only the fastest (lowest pace) session per day
     df = df.sort_values("pace_min_per_km", na_position="last").drop_duplicates(
         subset=["date"], keep="first"
@@ -270,14 +272,25 @@ def build_participant_df(pid, pmdata_root):
 
         df["injury_label"] = df["date"].apply(check_window)
 
-    # ── PREDICTED 5K TARGET: derived from physiology, not pace ───
-    df["predicted_5k_time"] = (
+    # ── HAD RUN TODAY flag ────────────────────────────────────────
+    df["had_run_today"] = (df["distance_km"].fillna(0) > 0).astype(int)
+
+    # ── PREDICTED 5K TARGET ──────────────────────────────────────
+    # When pace data is available, anchor to actual pace + small physiology
+    # adjustment. No random noise — it inflates the regression target variance.
+    has_pace = df["pace_min_per_km"].notna() & (df["pace_min_per_km"] > 0)
+    physio_adj = (
+        (df["fatigue"].fillna(3) - 3) * 0.4       # higher fatigue → slower
+        - (df["readiness"].fillna(5) - 5) * 0.25  # higher readiness → faster
+    )
+    pace_based = (df["pace_min_per_km"] * 5.0 + physio_adj).clip(12, 50)
+    physio_based = (
         37
         - df["readiness"].fillna(5) * 0.9
         + df["fatigue"].fillna(3) * 1.8
         - df["sleep_duration"].fillna(7) * 0.4
-        + np.random.normal(0, 2, len(df))
     ).clip(20, 55)
+    df["predicted_5k_time"] = np.where(has_pace, pace_based, physio_based)
 
     return df
 
@@ -314,6 +327,14 @@ def main():
         "training_load"
     ].transform(lambda x: x.rolling(7, min_periods=1).sum())
 
+    # ── Exclude last 7 days per participant from injury training ──
+    # Rows near the dataset end have incomplete 7-day injury lookahead windows,
+    # which would produce wrong labels. Flag them to exclude from Model 3 only.
+    max_dates = master.groupby("participant")["date"].transform("max")
+    master["exclude_from_training"] = (
+        master["date"] > max_dates - pd.Timedelta(days=7)
+    ).astype(int)
+
     # ── Workout label from composite recovery metric ─────────────
     composite = (
         master["readiness"].fillna(5) * 0.5
@@ -321,8 +342,8 @@ def main():
         - master["soreness"].fillna(3) * 0.25
     )
     master["workout_label"] = np.where(
-        composite <= 2.0, "Rest",
-        np.where(composite <= 4.5, "Easy Run", "Threshold")
+        composite < 0.5, "Rest",
+        np.where(composite < 2.5, "Easy Run", "Threshold")
     )
 
     # ── Drop rows with no wellness data at all ────────────────

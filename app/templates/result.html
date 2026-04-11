@@ -407,6 +407,17 @@
       </div>
       {% endif %}
 
+      <!-- Clamping warning -->
+      {% if clamped %}
+      <div class="summary-banner yellow" style="margin-bottom: 1rem;">
+        <div class="banner-icon" style="font-size:1.1rem">⚠️</div>
+        <div class="banner-text">
+          <strong style="font-size:0.82rem">Some inputs were adjusted to valid ranges</strong>
+          <span>{{ clamped | join(' · ') }}</span>
+        </div>
+      </div>
+      {% endif %}
+
       <!-- Result cards -->
       <div class="section-label">Model predictions</div>
       <div class="results-grid">
@@ -447,7 +458,7 @@
 
         <!-- Model 3: Injury Risk -->
         <div class="result-card" style="--card-accent: {{ r.injury_color }};">
-          <div class="card-model-num">Model 03 · Logistic Reg.</div>
+          <div class="card-model-num">Model 03 · Gradient Boost.</div>
           <div class="card-title">Injury Risk (7-Day)</div>
           <div class="card-value">{{ r.injury_pct }}%</div>
           <div class="gauge-wrap">

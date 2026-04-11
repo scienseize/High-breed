@@ -50,40 +50,46 @@ print("✅  All models loaded.")
 # ── FORM FIELD DEFINITIONS ────────────────────────────────────
 # Each entry: (html_name, label, min, max, step, default, description)
 FORM_FIELDS = [
-    ('distance_km',    'Distance (km)',          0,  50,  0.1, 8.0,
-     'Your run distance today or most recent session'),
-    ('avg_pace_min_km','Avg Pace (min/km)',       3,  15,  0.1, 5.5,
-     'Minutes per kilometre — e.g. 5.5 for 5:30/km'),
-    ('training_load',  'Training Load (RPE×min)', 0, 500,  1,  80,
+    ('distance_km',    'Distance (km)',          0,  50,  0.1, 5.0,
+     'Your run distance today — use 0 for rest days'),
+    ('avg_pace_min_km','Avg Pace (min/km)',       0,  15,  0.1, 5.5,
+     'Minutes per kilometre — use 0 for rest days (no run)'),
+    ('training_load',  'Training Load (RPE×min)', 0, 2000, 1,  200,
      'RPE (1–10) × session duration in minutes'),
-    ('sleep_duration', 'Sleep (hours)',           2,  12,  0.5, 7.0,
+    ('sleep_duration', 'Sleep (hours)',           0,  12,  0.5, 7.0,
      'Hours of sleep last night'),
-    ('sleep_quality',  'Sleep Quality (1–5)',     1,   5,  1,   3,
+    ('sleep_quality',  'Sleep Quality (1–5)',     0,   5,  1,   3,
      '1 = very poor, 3 = normal, 5 = excellent'),
-    ('fatigue',        'Fatigue (1–5)',           1,   5,  1,   3,
+    ('fatigue',        'Fatigue (1–5)',           0,   5,  1,   3,
      '1 = very low, 3 = normal, 5 = very high'),
-    ('soreness',       'Soreness (1–5)',          1,   5,  1,   3,
+    ('soreness',       'Soreness (1–5)',          0,   5,  1,   3,
      '1 = none, 3 = moderate, 5 = very sore'),
-    ('stress',         'Stress (1–5)',            1,   5,  1,   3,
+    ('stress',         'Stress (1–5)',            0,   5,  1,   3,
      '1 = very relaxed, 3 = normal, 5 = very stressed'),
-    ('readiness',      'Readiness (0–10)',        0,  10,  1,   7,
+    ('readiness',      'Readiness (0–10)',        0,  10,  1,   5,
      '0 = not ready at all, 10 = peak readiness'),
 ]
 
 
 # ── HELPERS ───────────────────────────────────────────────────
 def parse_form(form):
-    """Parse and validate all form fields, return dict of floats."""
+    """Parse and validate all form fields. Returns (values dict, clamped list)."""
     values = {}
+    clamped = []
     for name, label, lo, hi, step, default, _ in FORM_FIELDS:
         raw = form.get(name, default)
         try:
             val = float(raw)
-            val = max(lo, min(hi, val))   # clamp to valid range
+            clamped_val = max(lo, min(hi, val))
+            if clamped_val != val:
+                clamped.append(f"{label}: {val} → {clamped_val}")
+            val = clamped_val
         except (ValueError, TypeError):
             val = float(default)
         values[name] = val
-    return values
+    # Derived feature — not a form field but needed by Model 1 and 3
+    values["had_run_today"] = 1.0 if values["distance_km"] > 0 else 0.0
+    return values, clamped
 
 
 def build_feature_vector(values, feature_list):
@@ -141,9 +147,23 @@ def index():
     return render_template('index.html', fields=FORM_FIELDS)
 
 
+def enrich_values(values):
+    """Add derived features that models need but users don't enter directly."""
+    # On rest days (no run), pace=0 was never in training data — use a neutral
+    # median-like value so the model doesn't misread it as an elite pace.
+    if values.get("had_run_today", 0) == 0:
+        values["avg_pace_min_km"] = 7.0
+
+    # training_load_7d is not collected from the form — estimate it from today's
+    # load assuming roughly consistent training across the past week.
+    values["training_load_7d"] = values.get("training_load", 0) * 5.0
+    return values
+
+
 @app.route('/predict', methods=['POST'])
 def predict():
-    values = parse_form(request.form)
+    values, clamped = parse_form(request.form)
+    values = enrich_values(values)
 
     try:
         # --- Model 1: Race Time ---
@@ -185,7 +205,7 @@ def predict():
         'inputs':             values,
     }
 
-    return render_template('result.html', r=result, fields=FORM_FIELDS)
+    return render_template('result.html', r=result, fields=FORM_FIELDS, clamped=clamped)
 
 
 @app.route('/api/predict', methods=['POST'])
@@ -195,7 +215,8 @@ def api_predict():
         return jsonify({"error": "Content-Type must be application/json"}), 400
 
     try:
-        values = parse_form(request.json or {})
+        values, _ = parse_form(request.json or {})
+        values = enrich_values(values)
 
         X1 = build_feature_vector(values, FEATURE_COLS['model1'])
         raw_time = float(model1.predict(X1)[0])
